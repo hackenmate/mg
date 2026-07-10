@@ -16,6 +16,9 @@ class ScanRequest(BaseModel):
     captures: list[ScanCapture]
     height_cm: float | None = Field(default=None, description="Altura declarada (opcional, mejora la calibración)")
     sex: str = Field(default="masculino", description="Sexo del avatar: masculino | femenino")
+    # Medidas reales calculadas en el dispositivo (MediaPipe); si faltan,
+    # el motor de escaneo del servidor genera la estimación
+    measurements: dict | None = None
 
 
 class AvatarOut(BaseModel):

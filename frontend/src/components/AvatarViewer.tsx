@@ -100,12 +100,15 @@ function computeBody(measurements: Record<string, number | string>): BodyParams 
   };
 }
 
-/** Perfil de revolución del torso: cadera → cintura → pecho → hombros. */
+/**
+ * Perfil de revolución del torso: cadera → cintura → pecho → hombros,
+ * suavizado con una curva Catmull-Rom para una silueta orgánica y realista.
+ */
 function torsoPoints(b: BodyParams, inflate = 0): THREE.Vector2[] {
   const base = b.hipY - 0.045 * b.H;
   // La silueta femenina marca más la cintura y suaviza la transición a la cadera
   const waistDip = b.fem ? 0.985 : 1.0;
-  const pts: [number, number][] = [
+  const control: [number, number][] = [
     [b.hipR * 0.86 + inflate, base],
     [b.hipR + inflate, b.hipY],
     [(b.hipR + b.waistR) / 2 + inflate, (b.hipY + b.waistY) / 2],
@@ -116,7 +119,62 @@ function torsoPoints(b: BodyParams, inflate = 0): THREE.Vector2[] {
     [b.neckR * 1.9 + inflate, b.shoulderY],
     [b.neckR * 1.15 + inflate * 0.5, b.shoulderY + 0.015],
   ];
-  return pts.map(([x, y]) => new THREE.Vector2(Math.max(0.015, x), y));
+  const curve = new THREE.CatmullRomCurve3(
+    control.map(([x, y]) => new THREE.Vector3(Math.max(0.015, x), y, 0)),
+    false,
+    "catmullrom",
+    0.35
+  );
+  return curve.getPoints(30).map((p) => new THREE.Vector2(Math.max(0.015, p.x), p.y));
+}
+
+/** Rasgos faciales sutiles (ocultos en modo privacidad). */
+function Face({ b, skin }: { b: BodyParams; skin: string }) {
+  const eyeY = b.headY + b.headR * 0.08;
+  const eyeZ = b.headR * 0.93;
+  const eyeX = b.headR * 0.35;
+  return (
+    <group>
+      {[-1, 1].map((side) => (
+        <group key={`eye-${side}`}>
+          {/* Ojo */}
+          <mesh position={[side * eyeX, eyeY, eyeZ]} scale={[1, 1.15, 0.45]}>
+            <sphereGeometry args={[b.headR * 0.095, 16, 16]} />
+            <meshStandardMaterial color="#2E2A28" roughness={0.25} />
+          </mesh>
+          {/* Ceja */}
+          <mesh
+            position={[side * eyeX, eyeY + b.headR * 0.24, eyeZ * 0.98]}
+            rotation={[0.15, 0, side * -0.12]}
+          >
+            <boxGeometry args={[b.headR * 0.32, b.headR * 0.05, b.headR * 0.06]} />
+            <meshStandardMaterial color="#3B2F2A" roughness={0.8} />
+          </mesh>
+        </group>
+      ))}
+      {/* Nariz */}
+      <mesh position={[0, b.headY - b.headR * 0.12, b.headR * 0.98]} scale={[0.7, 1, 0.8]}>
+        <sphereGeometry args={[b.headR * 0.12, 12, 12]} />
+        <meshStandardMaterial color={skin} roughness={0.55} />
+      </mesh>
+      {/* Labios */}
+      <mesh position={[0, b.headY - b.headR * 0.45, b.headR * 0.9]} scale={[1, 0.4, 0.5]}>
+        <sphereGeometry args={[b.headR * 0.16, 16, 12]} />
+        <meshStandardMaterial color="#B77B6A" roughness={0.6} />
+      </mesh>
+      {/* Orejas */}
+      {[-1, 1].map((side) => (
+        <mesh
+          key={`ear-${side}`}
+          position={[side * b.headR * 0.92, b.headY + b.headR * 0.02, 0]}
+          scale={[0.4, 1, 0.7]}
+        >
+          <sphereGeometry args={[b.headR * 0.22, 12, 12]} />
+          <meshStandardMaterial color={skin} roughness={0.55} />
+        </mesh>
+      ))}
+    </group>
+  );
 }
 
 function Limb({
@@ -196,7 +254,12 @@ function Mannequin({ avatar, product }: { avatar: Avatar | null; product: Produc
   const b = useMemo(() => computeBody(avatar?.measurements ?? {}), [avatar]);
 
   const mode = avatar?.display_mode ?? "realista";
-  const skin = BODY_COLOR_BY_MODE[mode] ?? BODY_COLOR_BY_MODE.realista;
+  // Tono de piel real muestreado por el escaneo (solo en modo realista)
+  const scannedTone = String(avatar?.measurements?.["tono_piel"] ?? "");
+  const skin =
+    mode === "realista" && /^#[0-9a-fA-F]{6}$/.test(scannedTone)
+      ? scannedTone
+      : BODY_COLOR_BY_MODE[mode] ?? BODY_COLOR_BY_MODE.realista;
 
   const category = product?.category ?? "";
   const garment = GARMENT_COLORS[category] ?? "#8B7CF6";
@@ -245,6 +308,7 @@ function Mannequin({ avatar, product }: { avatar: Avatar | null; product: Produc
         <meshStandardMaterial color={skin} roughness={0.5} />
       </mesh>
       <Hair b={b} mode={mode} />
+      {mode !== "privacidad" && <Face b={b} skin={skin} />}
       {/* Gorra (accesorio) */}
       {isAccessory && (
         <group position={[0, b.headY + b.headR * 0.42, 0]}>

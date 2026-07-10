@@ -22,3 +22,9 @@ Thumbs.db
 # Build artifacts
 dist/
 *.egg-info/
+
+# Runtime WASM de MediaPipe (se copia desde node_modules en postinstall)
+frontend/public/mediapipe/
+
+# Clon anidado accidental del repositorio
+mg/

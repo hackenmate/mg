@@ -24,9 +24,25 @@ def scan_body(
     if payload.sex not in {"masculino", "femenino"}:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Sexo inválido; usa masculino o femenino")
 
-    measurements = extract_measurements(
-        [c.model_dump() for c in payload.captures], payload.height_cm, payload.sex
-    )
+    def _client_measurements_valid(m: dict | None) -> bool:
+        if not isinstance(m, dict):
+            return False
+        for key in ("altura_cm", "pecho_cm", "cintura_cm", "cadera_cm"):
+            try:
+                value = float(m.get(key, 0))
+            except (TypeError, ValueError):
+                return False
+            if not 25 <= value <= 250:
+                return False
+        return True
+
+    # Medidas reales del cliente (MediaPipe) o estimación del servidor
+    if _client_measurements_valid(payload.measurements):
+        measurements = {**payload.measurements, "sexo": payload.sex}
+    else:
+        measurements = extract_measurements(
+            [c.model_dump() for c in payload.captures], payload.height_cm, payload.sex
+        )
     mesh_url = generate_avatar_mesh(measurements)
 
     previous = get_active_avatar(user, db)

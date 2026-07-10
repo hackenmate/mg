@@ -190,11 +190,19 @@ export async function handleRequest(
       throw new ApiError(422, "Sexo inválido; usa masculino o femenino");
     }
 
-    const measurements = extractMeasurements(
-      captures,
-      payload.height_cm ? Number(payload.height_cm) : null,
-      sex
-    );
+    // Medidas reales calculadas en el dispositivo con MediaPipe; si no llegan
+    // o son inválidas, se usa el motor estimado (stub determinista)
+    const client = payload.measurements as Measurements | null | undefined;
+    const clientValid =
+      client &&
+      typeof client === "object" &&
+      ["altura_cm", "pecho_cm", "cintura_cm", "cadera_cm"].every((k) => {
+        const v = Number(client[k]);
+        return Number.isFinite(v) && v >= 25 && v <= 250;
+      });
+    const measurements = clientValid
+      ? { ...client, sexo: sex }
+      : extractMeasurements(captures, payload.height_cm ? Number(payload.height_cm) : null, sex);
     const previous = (await getAvatar(user.uid)) as { version?: number } | null;
     const avatar = {
       token: crypto.randomUUID().replace(/-/g, ""),
